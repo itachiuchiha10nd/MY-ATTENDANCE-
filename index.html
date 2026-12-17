@@ -1,0 +1,1610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<meta name="description" content="Personal offline college attendance tracker">
+<title>My Attendance</title>
+<link rel="manifest" href="./manifest.json">
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#101827;color:#f1f5f9;
+ font-family:Arial,sans-serif;padding-bottom:85px
+}
+header{
+ background:#182438;padding:19px;
+ border-bottom:1px solid #334155;
+ position:sticky;top:0;z-index:3
+}
+h1{margin:0;font-size:23px}
+h2{font-size:19px}
+small,.muted{color:#94a3b8}
+main{max-width:760px;margin:auto;padding:14px}
+.card{
+ background:#1e293b;padding:16px;border-radius:14px;
+ margin:12px 0;border:1px solid #334155
+}
+.grid{
+ display:grid;grid-template-columns:1fr 1fr;gap:10px
+}
+.stat{
+ background:#26364d;padding:14px;border-radius:12px
+}
+.stat strong{font-size:25px;display:block;margin-top:8px}
+input,select{
+ width:100%;padding:12px;margin:6px 0 12px;
+ background:#101827;color:white;border:1px solid #475569;
+ border-radius:8px;font-size:15px
+}
+label{font-size:13px;color:#cbd5e1;display:block}
+button{
+ padding:11px 13px;border:0;border-radius:9px;
+ background:#3b82f6;color:white;font-weight:bold;
+ cursor:pointer;margin:3px
+}
+button:disabled{opacity:.5}
+button.secondary{background:#475569}
+button.present{background:#15803d}
+button.absent{background:#dc2626}
+button.cancel{background:#64748b}
+button.selected{outline:2px solid white}
+nav{
+ position:fixed;bottom:0;left:0;right:0;
+ background:#182438;display:flex;justify-content:space-around;
+ padding:9px;z-index:5;border-top:1px solid #334155
+}
+nav button{flex:1;background:transparent;color:#cbd5e1}
+nav button.active{color:#60a5fa}
+.bar{
+ height:9px;background:#334155;border-radius:10px;
+ overflow:hidden;margin-top:6px
+}
+.bar span{
+ display:block;height:100%;background:#22c55e;
+ border-radius:10px
+}
+.row{
+ display:flex;justify-content:space-between;
+ gap:8px;align-items:center
+}
+.session{padding:13px 0;border-bottom:1px solid #334155}
+.badge{font-size:11px;color:#93c5fd}
+.actions{display:flex;flex-wrap:wrap;gap:4px}
+.hidden{display:none!important}
+.notice{
+ padding:10px;border-radius:9px;background:#26364d;
+ font-size:13px;color:#cbd5e1;margin:10px 0
+}
+button:focus-visible,input:focus-visible,select:focus-visible{
+ outline:2px solid #60a5fa;outline-offset:2px
+}
+@media(max-width:380px){
+ .stat strong{font-size:21px}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+ <div class="row">
+  <div>
+   <small>STUDENT ATTENDANCE TRACKER</small>
+   <h1>My Attendance 🎓</h1>
+  </div>
+  <span>📚</span>
+ </div>
+</header>
+
+<main>
+
+<!-- PROFILE SETUP -->
+
+<section id="setup" class="hidden">
+ <div class="card">
+  <h2>Welcome! Set up your profile</h2>
+  <p class="muted">Enter your student details to get started.</p>
+
+  <form id="profileForm">
+
+   <label>Full Name</label>
+   <input name="name" required placeholder="Your full name">
+
+   <label>Enrollment Number</label>
+   <input name="enrollment" required placeholder="Enrollment number">
+
+   <label>Branch</label>
+   <input name="branch" value="B.Pharm" required>
+
+   <label>Semester</label>
+   <select name="semester">
+    <option>1st Semester</option>
+    <option>2nd Semester</option>
+    <option>3rd Semester</option>
+    <option>4th Semester</option>
+    <option>5th Semester</option>
+    <option>6th Semester</option>
+    <option>7th Semester</option>
+    <option>8th Semester</option>
+   </select>
+
+   <label>Batch</label>
+   <select name="batch">
+    <option>A</option>
+    <option>B</option>
+   </select>
+
+   <label>College Name</label>
+   <input name="college" required placeholder="College name">
+
+   <label>Academic Year</label>
+   <input name="year" value="2026-27" required>
+
+   <button type="submit">Save Profile & Continue</button>
+  </form>
+ </div>
+</section>
+
+<!-- HOME DASHBOARD -->
+
+<section id="home" class="page hidden">
+
+ <div class="card">
+  <small>WELCOME BACK</small>
+  <h2 id="welcome">Student</h2>
+  <div id="details" class="muted"></div>
+ </div>
+
+ <div class="grid">
+
+  <div class="stat">
+   <small>Overall Attendance</small>
+   <strong id="overall">0%</strong>
+  </div>
+
+  <div class="stat">
+   <small>Theory Attendance</small>
+   <strong id="theory">0%</strong>
+  </div>
+
+  <div class="stat">
+   <small>Practical Attendance</small>
+   <strong id="practical">0%</strong>
+  </div>
+
+  <div class="stat">
+   <small>Classes Attended</small>
+   <strong id="attended">0</strong>
+  </div>
+
+ </div>
+
+ <div class="card">
+  <h2>🎯 Attendance Target</h2>
+
+  <label>Required attendance percentage</label>
+  <input id="goal" type="number" min="1" max="100" value="75">
+
+  <h2 id="targetText">Start marking attendance</h2>
+  <p class="muted" id="targetDetail"></p>
+
+  <div class="bar">
+   <span id="overallBar" style="width:0%"></span>
+  </div>
+ </div>
+
+ <div class="card">
+  <h2>📚 Subject-wise Attendance</h2>
+  <div id="subjectStats"></div>
+ </div>
+
+ <div class="card">
+  <h2>Recent Attendance</h2>
+  <div id="recent"></div>
+ </div>
+
+</section>
+
+<!-- ATTENDANCE PAGE -->
+
+<section id="attendance" class="page hidden">
+
+ <div class="card">
+  <h2>✅ Mark Attendance</h2>
+
+  <label>Select Date</label>
+  <input type="date" id="date">
+
+  <div id="dayName" class="badge"></div>
+
+  <div id="schedule"></div>
+
+  <div class="actions">
+   <button id="allPresent">Mark All Present</button>
+   <button class="secondary" id="clearDay">Clear Day</button>
+  </div>
+
+  <div class="notice">
+   Each theory class counts as one attendance.
+   Each 3-hour practical also counts as one attendance.
+   Cancelled classes are excluded.
+  </div>
+ </div>
+
+</section>
+
+<!-- PROFILE PAGE -->
+
+<section id="profile" class="page hidden">
+
+ <div class="card">
+  <h2>👤 Student Profile</h2>
+  <form id="editForm"></form>
+ </div>
+
+ <div class="card">
+  <h2>💾 Data Management</h2>
+
+  <button id="exportCSV">Download CSV</button>
+  <button id="backup">Download JSON Backup</button>
+
+  <label>Restore previous backup</label>
+  <input type="file" id="restoreFile" accept=".json,application/json">
+
+  <button class="secondary" id="reset">
+   Reset Attendance Records
+  </button>
+
+  <p class="muted">
+   Your records are saved in IndexedDB on this device.
+   Download backups regularly.
+  </p>
+ </div>
+
+ <div class="card">
+  <h2>About</h2>
+  <p class="muted">My Attendance PWA</p>
+  <p class="muted">Version 2.0</p>
+  <p class="muted">Offline student attendance tracker.</p>
+ </div>
+
+</section>
+
+</main>
+
+<nav id="navigation" class="hidden">
+ <button data-page="home" class="active">🏠<br>Home</button>
+ <button data-page="attendance">✅<br>Attendance</button>
+ <button data-page="profile">👤<br>Profile</button>
+</nav>
+
+<script>
+
+// =====================================
+// DATABASE: INDEXEDDB
+// =====================================
+
+const DB_NAME = "MyAttendanceDB";
+const DB_VERSION = 1;
+
+let database;
+
+function openDatabase(){
+
+ return new Promise((resolve,reject)=>{
+
+  const request=indexedDB.open(DB_NAME,DB_VERSION);
+
+  request.onupgradeneeded=event=>{
+
+   const db=event.target.result;
+
+   if(!db.objectStoreNames.contains("profile")){
+    db.createObjectStore("profile",{keyPath:"id"});
+   }
+
+   if(!db.objectStoreNames.contains("attendance")){
+    const store=db.createObjectStore("attendance",{keyPath:"id"});
+
+    store.createIndex("date","date",{unique:false});
+    store.createIndex("subject","subject",{unique:false});
+   }
+
+   if(!db.objectStoreNames.contains("settings")){
+    db.createObjectStore("settings",{keyPath:"id"});
+   }
+
+  };
+
+  request.onsuccess=()=>{
+   database=request.result;
+   database.onversionchange=()=>{
+    database.close();
+    alert("Database updated. Please reload the app.");
+   };
+   resolve(database);
+  };
+
+  request.onerror=()=>reject(request.error);
+
+ });
+}
+
+async function putData(storeName,data){
+
+ const db=database||await openDatabase();
+
+ return new Promise((resolve,reject)=>{
+
+  const tx=db.transaction(storeName,"readwrite");
+
+  tx.objectStore(storeName).put(data);
+
+  tx.oncomplete=()=>resolve(true);
+  tx.onerror=()=>reject(tx.error);
+  tx.onabort=()=>reject(tx.error);
+
+ });
+
+}
+
+async function getData(storeName,id){
+
+ const db=database||await openDatabase();
+
+ return new Promise((resolve,reject)=>{
+
+  const request=db.transaction(storeName,"readonly")
+   .objectStore(storeName).get(id);
+
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+
+ });
+
+}
+
+async function getAllData(storeName){
+
+ const db=database||await openDatabase();
+
+ return new Promise((resolve,reject)=>{
+
+  const request=db.transaction(storeName,"readonly")
+   .objectStore(storeName).getAll();
+
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+
+ });
+
+}
+
+async function clearStore(storeName){
+
+ const db=database||await openDatabase();
+
+ return new Promise((resolve,reject)=>{
+
+  const tx=db.transaction(storeName,"readwrite");
+
+  tx.objectStore(storeName).clear();
+
+  tx.oncomplete=()=>resolve(true);
+  tx.onerror=()=>reject(tx.error);
+
+ });
+
+}
+
+// =====================================
+// APPLICATION STATE
+// =====================================
+
+const $=id=>document.getElementById(id);
+
+let profile=null;
+let goal=75;
+let currentDate="";
+let dayRecords=[];
+
+function esc(value){
+
+ return String(value??"").replace(/[&<>"']/g,c=>({
+  "&":"&amp;",
+  "<":"&lt;",
+  ">":"&gt;",
+  '"':"&quot;",
+  "'":"&#39;"
+ })[c]);
+
+}
+
+function localDate(){
+
+ const d=new Date();
+
+ return d.getFullYear()+"-"+
+  String(d.getMonth()+1).padStart(2,"0")+"-"+
+  String(d.getDate()).padStart(2,"0");
+
+}
+
+function weekday(date){
+
+ return new Date(date+"T12:00:00").getDay();
+
+}
+
+// =====================================
+// SUBJECTS
+// =====================================
+
+const subjects=[
+ "BP-301T",
+ "BP-302T",
+ "BP-303T",
+ "BP-304T",
+ "BP-305",
+ "BP-306P",
+ "BP-307",
+ "BP-308P"
+];
+
+// =====================================
+// COMPLETE COLLEGE TIMETABLE
+// =====================================
+
+const timetable={
+
+ 1:[
+
+  {time:"10:00–1:00",type:"Practical",
+   a:"BP-305",b:"BP-306P",ta:"PG",tb:"NV"},
+
+  {time:"1:30–2:30",type:"Theory",
+   code:"BP-304T",teacher:"JT"},
+
+  {time:"2:30–3:30",type:"Theory",
+   code:"BP-304T",teacher:"JT"},
+
+  {time:"3:30–4:30",type:"Theory",
+   code:"BP-303T",teacher:"RP"}
+
+ ],
+
+ 2:[
+
+  {time:"10:00–11:00",type:"Theory",
+   code:"BP-303T",teacher:"RP"},
+
+  {time:"11:00–12:00",type:"Theory",
+   code:"BP-302T",teacher:"NV"},
+
+  {time:"12:00–1:00",type:"Theory",
+   code:"BP-304T",teacher:"JT"},
+
+  {time:"1:30–2:30",type:"Theory",
+   code:"BP-304T",teacher:"JT"},
+
+  {time:"2:30–3:30",type:"Theory",
+   code:"BP-303T",teacher:"RP"},
+
+  {time:"3:30–4:30",type:"Theory",
+   code:"BP-301T",teacher:"PG"}
+
+ ],
+
+ 3:[
+
+  {time:"10:00–1:00",type:"Practical",
+   a:"BP-308P",b:"BP-307",ta:"JT",tb:"RP"},
+
+  {time:"2:30–3:30",type:"Theory",
+   code:"BP-301T",teacher:"PG"}
+
+ ],
+
+ 4:[
+
+  {time:"10:00–1:00",type:"Practical",
+   a:"BP-307",b:"BP-308P",ta:"RP",tb:"JT"},
+
+  {time:"2:30–3:30",type:"Theory",
+   code:"BP-301T",teacher:"PG"},
+
+  {time:"3:30–4:30",type:"Theory",
+   code:"BP-302T",teacher:"NV"}
+
+ ],
+
+ 5:[
+
+  {time:"10:00–11:00",type:"Theory",
+   code:"BP-301T",teacher:"PG"},
+
+  {time:"11:00–12:00",type:"Theory",
+   code:"BP-303T",teacher:"RP"},
+
+  {time:"12:00–1:00",type:"Theory",
+   code:"BP-302T",teacher:"NV"},
+
+  {time:"1:30–4:30",type:"Practical",
+   a:"BP-306P",b:"BP-305",ta:"NV",tb:"PG"}
+
+ ]
+
+};
+
+// =====================================
+// PROFILE
+// =====================================
+
+function profileFormHTML(p){
+
+ return `
+
+ <label>Full Name</label>
+ <input name="name" required value="${esc(p.name)}">
+
+ <label>Enrollment Number</label>
+ <input name="enrollment" required value="${esc(p.enrollment)}">
+
+ <label>Branch</label>
+ <input name="branch" required value="${esc(p.branch)}">
+
+ <label>Semester</label>
+
+ <select name="semester">
+
+ ${Array.from({length:8},(_,i)=>{
+
+  const s=(i+1)+"th Semester";
+
+  return `<option ${p.semester===s?"selected":""}>
+   ${s}
+  </option>`;
+
+ }).join("")}
+
+ </select>
+
+ <label>Batch</label>
+
+ <select name="batch">
+  <option ${p.batch==="A"?"selected":""}>A</option>
+  <option ${p.batch==="B"?"selected":""}>B</option>
+ </select>
+
+ <label>College Name</label>
+ <input name="college" required value="${esc(p.college)}">
+
+ <label>Academic Year</label>
+ <input name="year" required value="${esc(p.year)}">
+
+ <button type="submit">Save Profile</button>
+
+ `;
+
+}
+
+async function saveProfile(data){
+
+ profile={
+  ...data,
+  id:"student"
+ };
+
+ await putData("profile",profile);
+
+}
+
+$("profileForm").onsubmit=async e=>{
+
+ e.preventDefault();
+
+ try{
+
+  await saveProfile(Object.fromEntries(new FormData(e.target)));
+
+  await startApp();
+
+ }catch(error){
+
+  alert("Could not save profile: "+error.message);
+
+ }
+
+};
+
+$("editForm").onsubmit=async e=>{
+
+ e.preventDefault();
+
+ try{
+
+  await saveProfile(Object.fromEntries(new FormData(e.target)));
+
+  await startApp();
+
+  showPage("profile");
+
+  alert("Profile updated!");
+
+ }catch(error){
+
+  alert("Could not update profile: "+error.message);
+
+ }
+
+};
+
+// =====================================
+// NAVIGATION
+// =====================================
+
+function showPage(page){
+
+ document.querySelectorAll(".page").forEach(el=>
+  el.classList.add("hidden")
+ );
+
+ $(page).classList.remove("hidden");
+
+ document.querySelectorAll("nav button").forEach(button=>{
+
+  button.classList.toggle(
+   "active",
+   button.dataset.page===page
+  );
+
+ });
+
+ if(page==="attendance")renderDay();
+
+ if(page==="profile"){
+  $("editForm").innerHTML=profileFormHTML(profile);
+ }
+
+ if(page==="home")updateDashboard();
+
+}
+
+document.querySelectorAll("nav button").forEach(button=>{
+
+ button.onclick=()=>showPage(button.dataset.page);
+
+});
+
+// =====================================
+// ATTENDANCE DATABASE
+// =====================================
+
+async function getDateRecords(date){
+
+ const db=database||await openDatabase();
+
+ return new Promise((resolve,reject)=>{
+
+  const request=db.transaction("attendance","readonly")
+   .objectStore("attendance")
+   .index("date")
+   .getAll(date);
+
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+
+ });
+
+}
+
+async function saveDay(){
+
+ for(const record of dayRecords){
+
+  await putData("attendance",record);
+
+ }
+
+ await updateDashboard();
+
+}
+
+async function getAllRecords(){
+
+ return await getAllData("attendance");
+
+}
+
+// =====================================
+// ATTENDANCE CALCULATIONS
+// =====================================
+
+function calculate(records){
+
+ const valid=records.filter(r=>
+  r.status==="present"||r.status==="absent"
+ );
+
+ const present=valid.filter(r=>
+  r.status==="present"
+ ).length;
+
+ const total=valid.length;
+
+ return {
+
+  present,
+  absent:total-present,
+  total,
+
+  percentage:total
+   ?(present/total)*100
+   :0
+
+ };
+
+}
+
+function formatPercent(result){
+
+ return result.total
+  ?result.percentage.toFixed(1)+"%"
+  :"—";
+
+}
+
+// =====================================
+// DASHBOARD
+// =====================================
+
+async function updateDashboard(){
+
+ if(!profile)return;
+
+ const all=await getAllRecords();
+
+ const overall=calculate(all);
+
+ const theory=calculate(
+  all.filter(r=>r.type==="Theory")
+ );
+
+ const practical=calculate(
+  all.filter(r=>r.type==="Practical")
+ );
+
+ $("welcome").textContent="Hello, "+profile.name+" 👋";
+
+ $("details").textContent=
+  profile.enrollment+" · "+
+  profile.branch+" · "+
+  profile.semester+" · Batch "+
+  profile.batch+" · "+
+  profile.college+" · "+
+  profile.year;
+
+ $("overall").textContent=formatPercent(overall);
+ $("theory").textContent=formatPercent(theory);
+ $("practical").textContent=formatPercent(practical);
+
+ $("attended").textContent=overall.present;
+
+ const required=Math.min(
+  100,
+  Math.max(1,Number($("goal").value)||75)
+ );
+
+ goal=required;
+
+ await putData("settings",{id:"goal",value:goal});
+
+ $("overallBar").style.width=
+  overall.percentage+"%";
+
+ if(!overall.total){
+
+  $("targetText").textContent="Start marking attendance";
+
+  $("targetDetail").textContent=
+   "Your attendance report will appear here.";
+
+ }else if(overall.percentage>=required){
+
+  $("targetText").textContent="Target achieved! 🎉";
+
+  $("targetDetail").textContent=
+   "You are above your required "+required+"% attendance.";
+
+ }else{
+
+  const needed=Math.ceil(
+   (required*overall.total/100-overall.present)/
+   (1-required/100)
+  );
+
+  $("targetText").textContent=
+   needed+" more consecutive classes";
+
+  $("targetDetail").textContent=
+   "Attend these classes without missing any to reach "+required+"%.";
+
+ }
+
+ // SUBJECT REPORT
+
+ const codes=[...new Set(all.map(r=>r.subject))].sort();
+
+ $("subjectStats").innerHTML=codes.length
+ ?codes.map(code=>{
+
+  const records=all.filter(r=>r.subject===code);
+
+  const result=calculate(records);
+
+  return `
+
+   <div class="session">
+
+    <div class="row">
+
+     <b>${esc(code)}</b>
+
+     <b>${formatPercent(result)}</b>
+
+    </div>
+
+    <small>
+     ${result.present}/${result.total} classes attended
+    </small>
+
+    <div class="bar">
+     <span style="width:${result.percentage}%"></span>
+    </div>
+
+   </div>
+
+  `;
+
+ }).join("")
+ :"<p class='muted'>No attendance recorded yet.</p>";
+
+ // RECENT HISTORY
+
+ const recent=[...all]
+  .filter(r=>r.status)
+  .sort((a,b)=>b.date.localeCompare(a.date))
+  .slice(0,8);
+
+ $("recent").innerHTML=recent.length
+ ?recent.map(r=>`
+
+  <div class="row session">
+
+   <div>
+    <b>${esc(r.subject)}</b>
+    <br>
+    <small>${esc(r.date)} · ${esc(r.time)}</small>
+   </div>
+
+   <span class="badge">${esc(r.status.toUpperCase())}</span>
+
+  </div>
+
+ `).join("")
+ :"<p class='muted'>No records yet.</p>";
+
+}
+
+// =====================================
+// RENDER TIMETABLE
+// =====================================
+
+async function renderDay(){
+
+ currentDate=$("date").value;
+
+ const day=weekday(currentDate);
+
+ const days=[
+  "Sunday","Monday","Tuesday",
+  "Wednesday","Thursday","Friday","Saturday"
+ ];
+
+ $("dayName").textContent=days[day];
+
+ const schedule=timetable[day]||[];
+
+ const existing=await getDateRecords(currentDate);
+
+ dayRecords=schedule.map((item,index)=>{
+
+  const old=existing.find(r=>r.id===currentDate+"_"+index);
+
+  let code=item.type==="Practical"
+   ?(profile.batch==="A"?item.a:item.b)
+   :item.code;
+
+  let teacher=item.type==="Practical"
+   ?(profile.batch==="A"?item.ta:item.tb)
+   :item.teacher;
+
+  return {
+
+   id:currentDate+"_"+index,
+   date:currentDate,
+   slot:index,
+   time:item.time,
+   type:item.type,
+   subject:code,
+   teacher,
+   status:"",
+   ...old
+
+  };
+
+ });
+
+ const box=$("schedule");
+
+ if(!schedule.length){
+
+  box.innerHTML=
+   "<p class='muted'>No scheduled classes on this day.</p>";
+
+  return;
+
+ }
+
+ box.innerHTML=dayRecords.map((item,index)=>`
+
+  <div class="session">
+
+   <div class="row">
+
+    <b>${esc(item.time)}</b>
+
+    <span class="badge">
+     ${item.type} · 1 Attendance
+    </span>
+
+   </div>
+
+   <label>Subject</label>
+
+   <select data-subject="${index}">
+
+    ${subjects.map(subject=>`
+
+     <option ${subject===item.subject?"selected":""}>
+      ${subject}
+     </option>
+
+    `).join("")}
+
+   </select>
+
+   <label>Teacher / Substitute</label>
+
+   <input
+    data-teacher="${index}"
+    value="${esc(item.teacher)}"
+    placeholder="Teacher name or initials">
+
+   <div class="actions">
+
+    <button
+     class="present ${item.status==="present"?"selected":""}"
+     data-status="present"
+     data-index="${index}">
+     Present
+    </button>
+
+    <button
+     class="absent ${item.status==="absent"?"selected":""}"
+     data-status="absent"
+     data-index="${index}">
+     Absent
+    </button>
+
+    <button
+     class="cancel ${item.status==="cancelled"?"selected":""}"
+     data-status="cancelled"
+     data-index="${index}">
+     Cancelled
+    </button>
+
+   </div>
+
+  </div>
+
+ `).join("");
+
+ // STATUS BUTTONS
+
+ box.querySelectorAll("[data-status]").forEach(button=>{
+
+  button.onclick=async()=>{
+
+   const index=Number(button.dataset.index);
+
+   dayRecords[index].status=button.dataset.status;
+
+   try{
+
+    await saveDay();
+
+    renderDay();
+
+   }catch(error){
+
+    alert("Could not save attendance: "+error.message);
+
+   }
+
+  };
+
+ });
+
+// SUBJECT CHANGES
+
+ box.querySelectorAll("[data-subject]").forEach(select=>{
+
+  select.onchange=async()=>{
+
+   const index=Number(select.dataset.subject);
+
+   dayRecords[index].subject=select.value;
+
+   await saveDay();
+
+  };
+
+ });
+
+// SUBSTITUTE TEACHER
+
+ box.querySelectorAll("[data-teacher]").forEach(input=>{
+
+  input.onchange=async()=>{
+
+   const index=Number(input.dataset.teacher);
+
+   dayRecords[index].teacher=input.value;
+
+   await saveDay();
+
+  };
+
+ });
+
+}
+
+// =====================================
+// ATTENDANCE ACTIONS
+// =====================================
+
+$("date").value=localDate();
+
+$("date").onchange=renderDay;
+
+$("allPresent").onclick=async()=>{
+
+ dayRecords.forEach(record=>{
+  record.status="present";
+ });
+
+ await saveDay();
+
+ renderDay();
+
+};
+
+$("clearDay").onclick=async()=>{
+
+ if(!confirm("Delete all attendance records for this date?"))return;
+
+ const db=database;
+
+ await new Promise((resolve,reject)=>{
+
+  const tx=db.transaction("attendance","readwrite");
+
+  const store=tx.objectStore("attendance");
+
+  const request=store.index("date").openCursor(currentDate);
+
+  request.onsuccess=event=>{
+
+   const cursor=event.target.result;
+
+   if(cursor){
+
+    cursor.delete();
+    cursor.continue();
+
+   }
+
+  };
+
+  tx.oncomplete=resolve;
+  tx.onerror=()=>reject(tx.error);
+
+ });
+
+ await renderDay();
+ await updateDashboard();
+
+};
+
+  // =====================================
+// ATTENDANCE CALCULATIONS
+// =====================================
+
+function calculate(records){
+
+ const valid=records.filter(r=>
+  r.status==="present"||r.status==="absent"
+ );
+
+ const present=valid.filter(r=>
+  r.status==="present"
+ ).length;
+
+ const total=valid.length;
+
+ return {
+  present,
+  absent:total-present,
+  total,
+  percentage:total?(present/total)*100:0
+ };
+
+}
+
+function formatPercent(result){
+
+ return result.total
+  ?result.percentage.toFixed(1)+"%"
+  :"—";
+
+}
+
+// =====================================
+// DASHBOARD
+// =====================================
+
+async function updateDashboard(){
+
+ if(!profile)return;
+
+ const all=await getAllRecords();
+
+ const overall=calculate(all);
+
+ const theory=calculate(
+  all.filter(r=>r.type==="Theory")
+ );
+
+ const practical=calculate(
+  all.filter(r=>r.type==="Practical")
+ );
+
+ $("welcome").textContent="Hello, "+profile.name+" 👋";
+
+ $("details").textContent=
+  profile.enrollment+" · "+
+  profile.branch+" · "+
+  profile.semester+" · Batch "+
+  profile.batch+" · "+
+  profile.college+" · "+
+  profile.year;
+
+ $("overall").textContent=formatPercent(overall);
+ $("theory").textContent=formatPercent(theory);
+ $("practical").textContent=formatPercent(practical);
+
+ $("attended").textContent=overall.present;
+
+ const required=Math.min(
+  100,
+  Math.max(1,Number($("goal").value)||75)
+ );
+
+ goal=required;
+
+ await putData("settings",{
+  id:"goal",
+  value:goal
+ });
+
+ $("overallBar").style.width=
+  overall.percentage+"%";
+
+ if(!overall.total){
+
+  $("targetText").textContent="Start marking attendance";
+
+  $("targetDetail").textContent=
+   "Your attendance report will appear here.";
+
+ }else if(overall.percentage>=required){
+
+  $("targetText").textContent="Target achieved! 🎉";
+
+  $("targetDetail").textContent=
+   "You are above your required "+required+"% attendance.";
+
+ }else{
+
+  const needed=Math.ceil(
+   (required*overall.total/100-overall.present)/
+   (1-required/100)
+  );
+
+  $("targetText").textContent=
+   needed+" more consecutive classes";
+
+  $("targetDetail").textContent=
+   "Attend these classes without missing any to reach "+required+"%.";
+
+ }
+
+ // SUBJECT REPORT
+
+ const codes=[...new Set(all.map(r=>r.subject))].sort();
+
+ $("subjectStats").innerHTML=codes.length
+ ?codes.map(code=>{
+
+  const records=all.filter(r=>r.subject===code);
+
+  const result=calculate(records);
+
+  return `
+
+   <div class="session">
+
+    <div class="row">
+     <b>${esc(code)}</b>
+     <b>${formatPercent(result)}</b>
+    </div>
+
+    <small>
+     ${result.present}/${result.total} classes attended
+    </small>
+
+    <div class="bar">
+     <span style="width:${result.percentage}%"></span>
+    </div>
+
+   </div>
+
+  `;
+
+ }).join("")
+ :"<p class='muted'>No attendance recorded yet.</p>";
+
+ // RECENT HISTORY
+
+ const recent=[...all]
+  .filter(r=>r.status)
+  .sort((a,b)=>b.date.localeCompare(a.date))
+  .slice(0,8);
+
+ $("recent").innerHTML=recent.length
+ ?recent.map(r=>`
+
+  <div class="row session">
+
+   <div>
+    <b>${esc(r.subject)}</b>
+    <br>
+    <small>${esc(r.date)} · ${esc(r.time)}</small>
+   </div>
+
+   <span class="badge">
+    ${esc(r.status.toUpperCase())}
+   </span>
+
+  </div>
+
+ `).join("")
+ :"<p class='muted'>No records yet.</p>";
+
+  }
+
+  // =====================================
+// CSV EXPORT
+// =====================================
+
+function downloadFile(data,filename,type){
+
+ const blob=new Blob([data],{type});
+
+ const url=URL.createObjectURL(blob);
+
+ const a=document.createElement("a");
+
+ a.href=url;
+ a.download=filename;
+
+ a.click();
+
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+
+}
+
+$("exportCSV").onclick=async()=>{
+
+ const all=await getAllRecords();
+
+ const rows=[[
+  "Date","Time","Subject","Teacher",
+  "Type","Status","Batch"
+ ]];
+
+ all.sort((a,b)=>
+  a.date.localeCompare(b.date)||a.slot-b.slot
+ );
+
+ all.forEach(r=>{
+
+  rows.push([
+   r.date,
+   r.time,
+   r.subject,
+   r.teacher,
+   r.type,
+   r.status,
+   profile.batch
+  ]);
+
+ });
+
+ const csv=rows.map(row=>
+  row.map(value=>
+   '"'+String(value??"").replace(/"/g,'""')+'"'
+  ).join(",")
+ ).join("\r\n");
+
+ downloadFile(
+  csv,
+  "attendance.csv",
+  "text/csv;charset=utf-8"
+ );
+
+};
+
+// =====================================
+// JSON BACKUP
+// =====================================
+
+$("backup").onclick=async()=>{
+
+ try{
+
+  const backup={
+
+   version:1,
+
+   createdAt:new Date().toISOString(),
+
+   profile,
+
+   goal,
+
+   attendance:await getAllRecords()
+
+  };
+
+  downloadFile(
+   JSON.stringify(backup,null,2),
+   "my-attendance-backup.json",
+   "application/json"
+  );
+
+ }catch(error){
+
+  alert("Backup failed: "+error.message);
+
+ }
+
+};
+
+// =====================================
+// JSON RESTORE
+// =====================================
+
+$("restoreFile").onchange=async event=>{
+
+ const file=event.target.files[0];
+
+ if(!file)return;
+
+ try{
+
+  const backup=JSON.parse(await file.text());
+
+  if(
+   !backup.profile||
+   !Array.isArray(backup.attendance)||
+   !backup.profile.name||
+   !backup.profile.enrollment||
+   backup.attendance.some(r=>
+    !r.id||
+    !r.date||
+    !r.subject||
+    !["Theory","Practical"].includes(r.type)||
+    !["present","absent","cancelled",""].includes(r.status)
+   )
+  ){
+
+   throw new Error("Invalid backup file.");
+
+  }
+
+  if(!confirm("Replace current profile and attendance with this backup?"))
+   return;
+
+  const db=database;
+
+  await new Promise((resolve,reject)=>{
+
+   const tx=db.transaction(
+    ["profile","attendance","settings"],
+    "readwrite"
+   );
+
+   tx.objectStore("profile").clear();
+   tx.objectStore("attendance").clear();
+   tx.objectStore("settings").clear();
+
+   tx.objectStore("profile").put({
+    ...backup.profile,
+    id:"student"
+   });
+
+   backup.attendance.forEach(record=>{
+    tx.objectStore("attendance").put(record);
+   });
+
+   tx.objectStore("settings").put({
+    id:"goal",
+    value:backup.goal||75
+   });
+
+   tx.oncomplete=resolve;
+   tx.onerror=()=>reject(tx.error);
+   tx.onabort=()=>reject(tx.error);
+
+  });
+
+  alert("Backup restored successfully!");
+
+  await startApp();
+
+ }catch(error){
+
+  alert("Restore failed: "+error.message);
+
+ }finally{
+
+  event.target.value="";
+
+ }
+
+};
+
+// =====================================
+// RESET ATTENDANCE
+// =====================================
+
+$("reset").onclick=async()=>{
+
+ if(!confirm(
+  "Delete ALL attendance records? Your profile will remain."
+ ))return;
+
+ try{
+
+  await clearStore("attendance");
+
+  alert("Attendance records cleared.");
+
+  await updateDashboard();
+
+ }catch(error){
+
+  alert("Reset failed: "+error.message);
+
+ }
+
+};
+
+  // =====================================
+// START APPLICATION
+// =====================================
+
+async function startApp(){
+
+ try{
+
+  await openDatabase();
+
+  profile=await getData("profile","student");
+
+  const settings=await getData("settings","goal");
+
+  goal=settings?.value||75;
+
+  $("goal").value=goal;
+
+  if(!profile){
+
+   $("setup").classList.remove("hidden");
+
+   document.querySelectorAll(".page").forEach(el=>
+    el.classList.add("hidden")
+   );
+
+   $("navigation").classList.add("hidden");
+
+   return;
+
+  }
+
+  $("setup").classList.add("hidden");
+
+  $("navigation").classList.remove("hidden");
+
+  $("editForm").innerHTML=profileFormHTML(profile);
+
+  document.querySelectorAll(".page").forEach(el=>
+   el.classList.remove("hidden")
+  );
+
+  showPage("home");
+
+ }catch(error){
+
+  document.body.innerHTML=`
+   <div style="padding:25px;color:white">
+    <h2>Database Error</h2>
+    <p>${esc(error.message)}</p>
+    <p>Please reload the app.</p>
+   </div>
+  `;
+
+ }
+
+}
+
+// =====================================
+// SERVICE WORKER
+// =====================================
+
+if("serviceWorker" in navigator){
+
+ window.addEventListener("load",()=>{
+
+  navigator.serviceWorker.register("./sw.js")
+   .catch(error=>console.error("Offline setup:",error));
+
+ });
+
+}
+
+// =====================================
+// INITIALIZE
+// =====================================
+
+startApp();
+
+</script>
+
+</body>
+</html>
