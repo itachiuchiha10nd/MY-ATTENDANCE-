@@ -18,6 +18,10 @@ function predict(att,cond,t){
  return{state:'need',pct,need:Math.ceil((t*cond-100*att)/(100-t)-1e-9)};}
 /** Attendance after attending/missing future hours. */
 function project(att,cond,attend,miss){const c=cond+attend+miss;return c?(att+attend)/c*100:null}
-const api={counts,stats,predict,project};
+/** Class (session) counts: conducted, attended, missed, plus College Absent and Cancelled tallies. */
+function sessions(recs,policy){const q={cond:0,att:0,missed:0,college:0,cancelled:0};
+ for(const r of recs){if(r.status==='cancelled')q.cancelled++;if(r.status==='college')q.college++;
+  const[a,c]=counts(r,policy);if(c>0){q.cond++;if(a>0)q.att++;else q.missed++}}return q}
+const api={counts,stats,predict,project,sessions};
 if(typeof module!=='undefined')module.exports=api;else g.Core=api;
 })(this);
