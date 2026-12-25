@@ -24,14 +24,15 @@ const TT=`1|10:00|13:00|BP-305|PG
 5|12:00|13:00|BP-302T|NV
 5|13:30|16:30|BP-306P|NV`;
 const CODES=[['BP-301T','T'],['BP-302T','T'],['BP-303T','T'],['BP-304T','T'],['BP-305','P'],['BP-306P','P'],['BP-307','P'],['BP-308P','P']];
+const defHol=()=>[['2026-12-25','Christmas'],['2027-01-26','Republic Day'],['2027-08-15','Independence Day'],['2027-10-02','Gandhi Jayanti']].map(([d,n],i)=>({id:'h'+i,from:d,to:d,name:n}));
 function seed(){const subjects=CODES.map(([code,type],i)=>({id:'s'+i,code,name:code,type,hours:type==='P'?3:1,target:null}));
  const slots=TT.split('\n').map((l,i)=>{const[d,st,en,code,fac,label]=l.split('|'),s=subjects.find(x=>x.code===code);
   return{id:'t'+i,d:+d,st,en,sid:s?s.id:null,lib:!s,fac,label:label||''}});
- return{v:1,subjects,slots,profile:{},records:{},set:{target:75,policy:'exclude',notify:false},nid:100}}
+ return{v:1,subjects,slots,profile:{},holidays:defHol(),records:{},set:{target:75,policy:'exclude',notify:false},nid:100}}
 let rp='week',ro=0,S,tab='dash',date=ymd(new Date()),cm=new Date();cm.setDate(1);
 function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 const fmt=t=>{const[h,m]=t.split(':');return(h%12||12)+':'+m+(h<12?' AM':' PM')},dow=d=>new Date(d+'T12:00').getDay();
-const sub=id=>S.subjects.find(s=>s.id===id),slotsOf=d=>S.slots.filter(s=>s.d===dow(d)).sort((a,b)=>a.st.localeCompare(b.st));
+const holiday=d=>(S.holidays||[]).find(h=>d>=h.from&&d<=h.to),sub=id=>S.subjects.find(s=>s.id===id),slotsOf=d=>S.slots.filter(s=>s.d===dow(d)).sort((a,b)=>a.st.localeCompare(b.st));
 const recs=f=>Object.values(S.records).filter(f||(()=>true)),st=f=>C.stats(recs(f),S.set.policy),ss=f=>C.sessions(recs(f),S.set.policy),P=x=>x.pct==null?'—':x.pct.toFixed(1)+'%';
 // ---- storage (single key => atomic writes) ----
 const idb=()=>new Promise((ok,no)=>{const q=indexedDB.open('myattendance',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
@@ -45,15 +46,17 @@ const expired=(d,t)=>Date.now()>new Date(d+'T'+t+':00').getTime()+864e5; // 24 h
 /** Auto-absent: any class (on/after set.autoFrom) with no entry 24 h after its start time becomes Absent. Never overwrites an existing record. */
 async function autoAbsent(){if(S.set.auto===false)return false;let ch=false;
  if(!S.set.autoFrom){S.set.autoFrom=ymd(new Date(Date.now()-864e5));ch=true}
- for(const d=new Date(S.set.autoFrom+'T12:00');d.getTime()<=Date.now();d.setDate(d.getDate()+1)){const ds=ymd(d);
+ for(const d=new Date(S.set.autoFrom+'T12:00');d.getTime()<=Date.now();d.setDate(d.getDate()+1)){const ds=ymd(d);if(holiday(ds))continue;
   for(const s of slotsOf(ds)){if(s.lib||(s.since&&ds<s.since))continue;const k=ds+'|'+s.id,b=sub(s.sid);
    if(!b||S.records[k]||!expired(ds,s.st))continue;
    S.records[k]={date:ds,slotId:s.id,subjectId:s.sid,status:'absent',hours:b.hours,time:s.st+'-'+s.en,fac:s.fac,auto:true};ch=true}}
  if(ch)await save();return ch}
 const row=(s,d)=>{if(s.lib)return`<div class=c><b>${fmt(s.st)} – ${fmt(s.en)}</b> <span class=m>Library (not counted)</span></div>`;
- const b=sub(s.sid),r=S.records[d+'|'+s.id],lk=expired(d,r&&r.time?r.time.split('-')[0]:s.st),act=lk?'lock':'m';
- return`<div class="c ${b.type} ${lk?'locked':''}"><div class=r><b>${fmt(s.st)} – ${fmt(s.en)}</b><span class=b>${b.type==='P'?'Practical':'Theory'} · ${b.hours}h</span></div><div>${esc(s.label||b.code)} <span class=m>· ${esc(s.fac)}</span></div>
- <div class=bt>${Object.keys(LBL).map(x=>`<button class="${x} ${r&&r.status===x?'on':''}" data-a=${act} data-d="${d}" data-s="${s.id}" data-x=${x}>${LBL[x]}</button>`).join('')}${r?`<button data-a=${lk?'lock':'x'} data-k="${d}|${s.id}" aria-label="Delete entry">✕</button>`:''}</div>${lk?`<div class=m>🔒 Deadline expired (24 h after class time)${r&&r.auto?' · Auto-marked Absent (not marked in time)':''}</div>`:''}</div>`};
+ const b=sub(s.sid),r=S.records[d+'|'+s.id],lk=expired(d,r&&r.time?r.time.split('-')[0]:s.st),hd=holiday(d),act=hd?'hol':lk?'lock':'m';
+ return`<div class="c ${b.type} ${lk||hd?'locked':''}"><div class=r><b>${fmt(s.st)} – ${fmt(s.en)}</b><span class=b>${b.type==='P'?'Practical':'Theory'} · ${b.hours}h</span></div><div>${esc(s.label||b.code)} <span class=m>· ${esc(s.fac)}</span></div>
+ <div class=bt>${Object.keys(LBL).map(x=>`<button class="${x} ${r&&r.status===x?'on':''}" data-a=${act} data-d="${d}" data-s="${s.id}" data-x=${x}>${LBL[x]}</button>`).join('')}${r?`<button data-a=${hd?'hol':lk?'lock':'x'} data-d="${d}" data-k="${d}|${s.id}" aria-label="Delete entry">✕</button>`:''}</div>${lk?`<div class=m>🔒 Deadline expired (24 h after class time)${r&&r.auto?' · Auto-marked Absent (not marked in time)':''}</div>`:''}</div>`};
+const hb=d=>{const h=holiday(d);return h?`<div class=c style="border-left:4px solid var(--o)">🎉 <b>Holiday: ${esc(h.name)}</b><div class=m>No attendance needed. Auto-absent is off for this day.</div></div>`:''};
+const holMgr=()=>'<h2>Holidays</h2>'+S.holidays.slice().sort((x,y)=>x.from.localeCompare(y.from)).map(h=>`<div class="c r"><div>🎉 <b>${esc(h.name)}</b><div class=m>${h.from}${h.to!==h.from?' to '+h.to:''}</div></div><button data-a=dh data-h=${h.id}>Delete</button></div>`).join('')+`<div class=c><b>Add holiday</b><input class=f id=hn placeholder="Name (e.g. Diwali vacation)"><div class=bt><input type=date id=hf><input type=date id=ht></div><div class=m>The second date is optional (use it for a vacation range).</div><button class=big data-a=ah>Add holiday</button></div>`;
 const eff=sb=>sb.target??S.set.target;
 function predictTxt(sb,a,c){const t=eff(sb),p=C.predict(a,c,t);
  if(p.state==='nodata')return'<span class=m>No classes yet</span>';
@@ -74,17 +77,17 @@ dash(){const o=st(),t=st(r=>sub(r.subjectId).type==='T'),p=st(r=>sub(r.subjectId
  <div class="bar ${o.pct!=null&&o.pct<tg?'low':''}"><i style="width:${o.pct||0}%"></i></div><div class=m style="margin-top:6px">${pr.state==='need'?`<span class=warn>Remaining hours needed for ${tg}%: ${pr.need}</span>`:pr.state==='impossible'?`<span class=warn>Target impossible</span>`:pr.state==='ok'?'Target met. Can miss '+pr.canMiss+' h':'Mark attendance to begin'}</div></div>
  <div class=g><div class=c><div class=n>${P(t)}</div><div class=m>Theory · ${tq.att}/${tq.cond} classes</div></div><div class=c><div class=n>${P(p)}</div><div class=m>Practical · ${pq.att}/${pq.cond} classes</div></div></div>
  <div class=tiles><button class=tile data-a=tab data-t=att><span>✅</span>Mark</button><button class=tile data-a=tab data-t=subj><span>📚</span>Subjects</button><button class="tile wide" data-a=tab data-t=tt><span>🗓️</span>Timetable<small>Open full weekly timetable</small></button></div>
- <h2>Today ${nx?`<span class=m>Next: ${esc(nx.label||(sub(nx.sid)||{code:'Library'}).code)} at ${fmt(nx.st)}</span>`:''}</h2>${sl.length?sl.map(s=>row(s,td)).join(''):'<div class="c m">No classes today.</div>'}
+ <h2>Today ${nx?`<span class=m>Next: ${esc(nx.label||(sub(nx.sid)||{code:'Library'}).code)} at ${fmt(nx.st)}</span>`:''}</h2>${hb(td)}${sl.length?sl.map(s=>row(s,td)).join(''):'<div class="c m">No classes today.</div>'}
  <h2>Subjects</h2>${S.subjects.map(subCard).join('')}`},
-att(){return`<h2>Attendance</h2><input type=date id=dt value="${date}"><h2>${DAYS[dow(date)]}</h2>${slotsOf(date).map(s=>row(s,date)).join('')||'<div class="c m">No classes on this day.</div>'}`},
+att(){return`<h2>Attendance</h2><input type=date id=dt value="${date}"><h2>${DAYS[dow(date)]}</h2>${hb(date)}${slotsOf(date).map(s=>row(s,date)).join('')||'<div class="c m">No classes on this day.</div>'}`},
 tt(){const td=new Date().getDay(),opts=S.subjects.map(s=>`<option value=${s.id}>${esc(s.code)}</option>`).join('')+'<option value=lib>Library</option>';
  return'<h2>Weekly timetable</h2>'+[1,2,3,4,5].map(d=>`<div class="c ${d===td?'today':''}"><b>${['','Monday','Tuesday','Wednesday','Thursday','Friday'][d]}${d===td?' (today)':''}</b>`+
  S.slots.filter(s=>s.d===d).sort((a,b)=>a.st.localeCompare(b.st)).map(s=>{const b=sub(s.sid);return`<div class=r style="padding:6px 0;border-top:1px solid var(--l)"><div>${fmt(s.st)}–${fmt(s.en)}<br><b>${esc(s.lib?'LIB':s.label||b.code)}</b> <span class=m>${esc(s.fac)}</span> ${s.lib?'<span class=m>Library</span>':b.type==='P'?'<span class=b>Practical</span>':''}</div><div><button data-a=es data-s=${s.id}>Edit</button> <button data-a=ds data-s=${s.id}>Delete</button></div></div>`}).join('')+'</div>').join('')+
  `<div class=c><b>Add class</b><div class=bt><select id=nd>${[1,2,3,4,5].map(d=>`<option value=${d}>${DAYS[d]}</option>`).join('')}</select><select id=ns>${opts}</select><input id=n1 type=time value="10:00"><input id=n2 type=time value="11:00"><input id=nf placeholder="Faculty initials" size=8><button data-a=as>Add</button></div></div>`},
 subj(){return'<h2>Subjects</h2>'+S.subjects.map(sb=>subCard(sb)+`<div class=bt><button data-a=eb data-s=${sb.id}>Edit ${esc(sb.code)}: name, code, hours, target</button></div><div class=m>${esc(sb.name)} · ${sb.hours}h per class · target ${eff(sb)}%</div>`).join('')},
 cal(){const y=cm.getFullYear(),m=cm.getMonth(),n=new Date(y,m+1,0).getDate(),lead=(new Date(y,m,1).getDay()+6)%7;let h=`<div class=r><button data-a=cm data-n=-1>‹</button><b>${cm.toLocaleString('en',{month:'long',year:'numeric'})}</b><button data-a=cm data-n=1>›</button></div><div class=cal style="margin-top:8px">`+['M','T','W','T','F','S','S'].map(x=>`<span class=m style="text-align:center">${x}</span>`).join('')+'<span></span>'.repeat(lead);
- for(let i=1;i<=n;i++){const d=ymd(new Date(y,m,i)),rs=recs(r=>r.date===d);h+=`<button data-a=day data-d=${d} ${d===date?'class=on style="background:var(--a)"':''}>${i}<br>${[...new Set(rs.map(r=>r.status))].map(x=>`<i class="d ${x}"></i>`).join('')}</button>`}
- return h+`</div><div class=m style="margin-top:8px"><i class="d present"></i>Present <i class="d absent"></i>Absent <i class="d college"></i>College absent <i class="d cancelled"></i>Cancelled</div><h2>${date}</h2>${slotsOf(date).map(s=>row(s,date)).join('')||'<div class="c m">No classes.</div>'}`},
+ for(let i=1;i<=n;i++){const d=ymd(new Date(y,m,i)),rs=recs(r=>r.date===d);h+=`<button data-a=day data-d=${d} ${d===date?'class=on style="background:var(--a)"':''}>${i}${holiday(d)?'🎉':''}<br>${[...new Set(rs.map(r=>r.status))].map(x=>`<i class="d ${x}"></i>`).join('')}</button>`}
+ return h+`</div><div class=m style="margin-top:8px"><i class="d present"></i>Present <i class="d absent"></i>Absent <i class="d college"></i>College absent <i class="d cancelled"></i>Cancelled</div><h2>${date}</h2>${hb(date)}${slotsOf(date).map(s=>row(s,date)).join('')||'<div class="c m">No classes.</div>'}${holMgr()}`},
 rep(){const[a,b,l]=range(),inP=r=>r.date>=a&&r.date<=b,T=r=>sub(r.subjectId).type==='T',Pr=r=>sub(r.subjectId).type==='P',
  sum=(t,f)=>{const x=st(f),q=ss(f);return`<div class=c><div class=r><b>${t}</b><b class=n style="font-size:22px">${P(x)}</b></div><div class=m>Conducted ${q.cond} · Attended ${q.att} · Missed ${q.missed} classes<br>${x.att}/${x.cond} hours<br>Absent ${q.absent} · College Absent ${q.college} · Cancelled ${q.cancelled} (all count as absent)</div></div>`},
  seg=(k,t)=>`<button data-a=rpt data-p=${k} style="${rp===k?'background:var(--a);color:var(--bg)':''}">${t}</button>`;
@@ -102,6 +105,9 @@ function render(){$('#v').innerHTML=V[tab]();$('#nav').innerHTML=TABS.map(([k,l,
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const d=b.dataset,a=d.a;
  if(a==='tab'){tab=d.t;render()}
  else if(a==='m')mark(d.d,d.s,d.x)
+ else if(a==='hol'){const h=holiday(d.d);alert('Holiday: '+(h?h.name:'')+'. No attendance is needed on this day.')}
+ else if(a==='ah'){const n=$('#hn').value.trim(),f=$('#hf').value,t=$('#ht').value||f;if(!n||!f||t<f)return alert('Enter a name and a valid date (the end date cannot be before the start date).');S.holidays.push({id:'h'+S.nid++,from:f,to:t,name:n});for(const k of Object.keys(S.records)){const r=S.records[k];if(r.auto&&r.date>=f&&r.date<=t)delete S.records[k]}await save();render()}
+ else if(a==='dh'){if(confirm('Delete this holiday?')){S.holidays=S.holidays.filter(h=>h.id!==d.h);await save();render()}}
  else if(a==='lock')alert(DL)
  else if(a==='rpt'){rp=d.p;ro=0;render()}
  else if(a==='ro'){ro+=+d.n;render()}
@@ -126,7 +132,5 @@ document.addEventListener('change',async e=>{const i=e.target;
  else if(i.id==='imp'&&i.files[0]){try{const o=JSON.parse(await i.files[0].text());
   if(o.v!==1||!Array.isArray(o.subjects)||!Array.isArray(o.slots)||typeof o.records!=='object'||!o.set||!o.subjects.every(s=>s.id&&s.code&&s.hours>0)||!Object.values(o.records).every(r=>r.date&&r.subjectId&&LBL[r.status]&&r.hours>0&&o.subjects.some(s=>s.id===r.subjectId)))throw Error('Not a valid MY ATTENDANCE backup (version 1).');
   if(!confirm('Replace ALL current data with this backup? Current data is saved as a restore point first.'))return;
-  await kv('prev',S);S=o;S.profile=S.profile||{};S.nid=S.nid||1000;await save();await autoAbsent();alert('Backup restored.');render()}catch(x){alert('Import failed: '+x.message)}i.value=''}});
-$('#th').onclick=()=>{const r=document.documentElement,n=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=n;try{localStorage.theme=n}catch(e){}render()};
-(async()=>{try{S=await kv('state')}catch(e){alert('Database error: '+e.message+'. The app will run without saving.')}
- if(!S){S=seed();await save()}S.profile=S.profile||{};await autoAbsent();render();setInterval(async()=>{if(await autoAbsent())render()},60000);document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&await autoAbsent())render()});if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})})();
+  await kv('prev',S);S=o;S.profile=S.profile||{};S.holidays=S.holidays||defHol();S.nid=S.nid||1000;await save();await autoAbsent();alert('Backup restored.');render()}catch(x){alert('Import failed: '+x.message)}i.value=''}});
+$('#th').onclick=()=>{const r=document.documentElement,n=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=n;try{localStorage.theme=n}catch(e)
