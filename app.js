@@ -41,10 +41,16 @@ const save=async()=>{try{await kv('state',S)}catch(e){alert('Could not save: '+e
 const dl=(txt,name,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click()};
 // ---- attendance ----
 async function mark(d,sid,x){const s=S.slots.find(z=>z.id===sid),b=sub(s.sid);if(expired(d,s.st))return alert(DL);S.records[d+'|'+sid]={date:d,slotId:sid,subjectId:s.sid,status:x,hours:b.hours,time:s.st+'-'+s.en,fac:s.fac};edId=null;await save();render()}
+/** Mark every still-unmarked class of day d with status x (skips library, holidays, locked classes, existing entries). */
+async function markDay(d,x){const h=holiday(d);if(h)return alert('Holiday: '+h.name);let n=0;
+ for(const s of slotsOf(d)){if(s.lib||S.records[d+'|'+s.id]||expired(d,s.st))continue;const b=sub(s.sid);
+  S.records[d+'|'+s.id]={date:d,slotId:s.id,subjectId:s.sid,status:x,hours:b.hours,time:s.st+'-'+s.en,fac:s.fac};n++}
+ if(!n)return alert('Nothing to mark: every class is already marked or locked.');await save();render()}
+const fixBar=()=>S.set.fix?'<div class=c style="border-left:4px solid var(--o)"><b>Fix mode is ON</b><div class=m>The 24-hour lock and auto-absent are paused so you can enter previous attendance. Turn it off in Settings when you are done.</div></div>':'';
 const DL='Attendance deadline expired! You cannot add or modify attendance after 24 hours.';
-const expired=(d,t)=>Date.now()>new Date(d+'T'+t+':00').getTime()+864e5; // 24 h after class START time
+const expired=(d,t)=>!S.set.fix&&Date.now()>new Date(d+'T'+t+':00').getTime()+864e5; // 24 h after class START time
 /** Auto-absent: any class (on/after set.autoFrom) with no entry 24 h after its start time becomes Absent. Never overwrites an existing record. */
-async function autoAbsent(){if(S.set.auto===false)return false;let ch=false;
+async function autoAbsent(){if(S.set.auto===false||S.set.fix)return false;let ch=false;
  if(!S.set.autoFrom){S.set.autoFrom=ymd(new Date(Date.now()-864e5));ch=true}
  for(const d=new Date(S.set.autoFrom+'T12:00');d.getTime()<=Date.now();d.setDate(d.getDate()+1)){const ds=ymd(d);if(holiday(ds))continue;
   for(const s of slotsOf(ds)){if(s.lib||(s.since&&ds<s.since))continue;const k=ds+'|'+s.id,b=sub(s.sid);
@@ -83,13 +89,13 @@ dash(){const o=st(),t=st(r=>sub(r.subjectId).type==='T'),p=st(r=>sub(r.subjectId
  nxs=sl.find(s=>!s.lib&&!S.records[td+'|'+s.id]&&!expired(td,s.st)&&!holiday(td)),
  stt=pr.state==='need'?`<span class=warn>${pr.need} h more needed</span>`:pr.state==='impossible'?'<span class=warn>target impossible</span>':pr.state==='ok'?'target met':'mark attendance to begin',
  wd=new Date().toLocaleDateString('en',{weekday:'long'}).toUpperCase();
- return`<div class=m style="font-weight:600;margin-top:12px">${wd}${S.profile.name?' · '+esc(S.profile.name):''}</div><h2 style="font-size:26px;margin:0">Today</h2>
+ return`${fixBar()}<div class=m style="font-weight:600;margin-top:12px">${wd}${S.profile.name?' · '+esc(S.profile.name):''}</div><h2 style="font-size:26px;margin:0">Today</h2>
  <div class=hero><div class=ringw><svg width=96 height=96 viewBox="0 0 120 120" role=img aria-label="Overall attendance ${P(o)}"><circle cx=60 cy=60 r=50 fill=none style="stroke:var(--l)" stroke-width=13></circle><circle cx=60 cy=60 r=50 fill=none style="stroke:var(--a)" stroke-width=13 stroke-linecap=round stroke-dasharray="${((o.pct||0)*3.14).toFixed(1)} 314" transform="rotate(-90 60 60)"></circle></svg><div class=rc><b>${o.pct==null?'—':Math.round(o.pct)+'%'}</b><span>overall</span></div></div>
- <div class=chips><div class=chip>Theory<b>${P(t)}</b><small>${tq.att}/${tq.cond} classes</small></div><div class=chip>Practical<b>${P(p)}</b><small>${pq.att}/${pq.cond} classes</small></div><div class=hs>${o.att} of ${o.cond} h · target ${tg}% · ${stt}</div></div></div>
+ <div class=chips><div class=chip>Theory<b>${P(t)}</b><small>${tq.att}/${tq.cond} classes</small></div><div class=chip>Practical<b>${P(p)}</b><small>${pq.att}/${pq.cond} classes</small></div><div class=hs>Attended ${o.att} h · Conducted ${o.cond} h · Missed ${o.cond-o.att} h<br>Target ${tg}% · ${stt}</div></div></div>
  ${hb(td)}<div class=lab>TODAY'S CLASSES</div>${sl.length?`<div class=tl>${sl.map(s=>tlItem(s,td,nxs&&nxs.id)).join('')}</div>`:'<div class="c m">No classes today.</div>'}
- <div class=ql><button data-a=tab data-t=att>Mark other day</button><button data-a=tab data-t=tt>Timetable</button><button data-a=tab data-t=subj>Subjects</button></div>
+ <div class=tiles><button class=tile data-a=tab data-t=att><span>✅</span>Mark</button><button class=tile data-a=tab data-t=subj><span>📚</span>Subjects</button><button class="tile wide" data-a=tab data-t=tt><span>🗓️</span>Timetable<small>Open full weekly timetable</small></button></div>
  <h2>Subjects</h2>${S.subjects.map(subCard).join('')}`},
-att(){return`<h2>Attendance</h2><input type=date id=dt value="${date}"><h2>${DAYS[dow(date)]}</h2>${hb(date)}${slotsOf(date).map(s=>row(s,date)).join('')||'<div class="c m">No classes on this day.</div>'}`},
+att(){return`<h2>Attendance</h2>${fixBar()}<input type=date id=dt value="${date}"><h2>${DAYS[dow(date)]}</h2><div class=c><b>Mark all unmarked classes of this day</b><div class=bt>${Object.keys(LBL).map(x=>`<button class="${x}" data-a=md data-d="${date}" data-x=${x}>${LBL[x]}</button>`).join('')}</div></div>${hb(date)}${slotsOf(date).map(s=>row(s,date)).join('')||'<div class="c m">No classes on this day.</div>'}`},
 tt(){const td=new Date().getDay(),opts=S.subjects.map(s=>`<option value=${s.id}>${esc(s.code)}</option>`).join('')+'<option value=lib>Library</option>';
  return'<h2>Weekly timetable</h2>'+[1,2,3,4,5].map(d=>`<div class="c ${d===td?'today':''}"><b>${['','Monday','Tuesday','Wednesday','Thursday','Friday'][d]}${d===td?' (today)':''}</b>`+
  S.slots.filter(s=>s.d===d).sort((a,b)=>a.st.localeCompare(b.st)).map(s=>{const b=sub(s.sid);return`<div class=r style="padding:6px 0;border-top:1px solid var(--l)"><div>${fmt(s.st)}–${fmt(s.en)}<br><b>${esc(s.lib?'LIB':s.label||b.code)}</b> <span class=m>${esc(s.fac)}</span> ${s.lib?'<span class=m>Library</span>':b.type==='P'?'<span class=b>Practical</span>':''}</div><div><button data-a=es data-s=${s.id}>Edit</button> <button data-a=ds data-s=${s.id}>Delete</button></div></div>`}).join('')+'</div>').join('')+
@@ -106,10 +112,12 @@ rep(){const[a,b,l]=range(),inP=r=>r.date>=a&&r.date<=b,T=r=>sub(r.subjectId).typ
  `<h2>Subject-wise</h2><div class=c>Target <input id=tg type=number min=1 max=100 value=${S.set.target} style="width:80px">%</div>`+S.subjects.map(subCard).join('')+
  `<div class=c><b>Export CSV</b><div class=bt><input type=month id=cm2><button data-a=csv>Download</button></div><div class=m>Leave the month empty to export everything.</div></div>`},
 set(){const p=S.profile,f=(id,l,v)=>`<label class=m>${l}<input class=f id=${id} value="${esc(v)}"></label>`;return`<h2>Settings</h2><div class=c><b>Profile</b>${f('pn','Name',p.name)}${f('pe','Enrollment number',p.enroll)}${f('pb','Branch',p.branch)}<label class=m>Batch<input class=f value="Batch A" disabled></label>${f('pc','College name',p.college)}<label class=m>Year<select class=f id=py>${['','1st year','2nd year','3rd year','4th year'].map(y=>`<option value="${y}" ${p.year===y?'selected':''}>${y||'Select year'}</option>`).join('')}</select></label><button class=big data-a=pf>Save profile</button></div><div class=c><label><input type=checkbox id=aut ${S.set.auto!==false?'checked':''}> Auto-mark Absent if not marked within 24 h</label></div>
+ <div class=c><b>Fix previous attendance</b><div class=m>${S.set.fix?'Fix mode is ON: the 24-hour lock and auto-absent are paused.':'Turn this on to enter or correct old attendance. Turn it off afterwards to restart the 24-hour lock.'}</div><div class=bt><button data-a=fix>${S.set.fix?'Finish fixing and start 24-hour lock':'Start fix mode'}</button></div></div>
+ <div class=c><b>Data check</b><div class=m>${recs(r=>r.auto).length} entries were marked Absent automatically. If they look wrong, remove them (entries you marked yourself are kept; auto-marking restarts from today).</div><div class=bt><button data-a=rau>Remove auto-marked absences</button></div></div>
  <div class=c><b>Backup</b><div class=bt><button data-a=bk>Export JSON backup</button><label><button onclick="$('#imp').click()">Import backup</button><input id=imp type=file accept=.json hidden></label></div><div class=m>Importing replaces current data. A copy of the current data is kept first.</div></div>
  <div class=c class=m>Data stays on this device. Version 1.0 · Batch A</div>`}};
-const TABS=[['dash','Today','🏠'],['cal','Calendar','📆'],['rep','Reports','📊'],['set','Settings','⚙️']];
-function render(){$('#v').innerHTML=V[tab]();$('#nav').innerHTML=TABS.map(([k,l,i])=>`<button data-a=tab data-t=${k} class="${k===tab||(k==='dash'&&['att','tt','subj'].includes(tab))?'on':''}"><span>${i}</span>${l}</button>`).join('');
+const TABS=[['dash','Home','🏠'],['att','Mark','✅'],['tt','Timetable','🗓️'],['subj','Subjects','📚'],['cal','Calendar','📆'],['rep','Reports','📊'],['set','Settings','⚙️']];
+function render(){$('#v').innerHTML=V[tab]();$('#nav').innerHTML=TABS.map(([k,l,i])=>`<button data-a=tab data-t=${k} class="${k===tab?'on':''}"><span>${i}</span>${l}</button>`).join('');
  const dk=document.documentElement.dataset.theme==='dark';$('#th').textContent=dk?'☀️ Day':'🌙 Night'}
 // ---- events ----
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const d=b.dataset,a=d.a;
@@ -118,6 +126,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
  else if(a==='hol'){const h=holiday(d.d);alert('Holiday: '+(h?h.name:'')+'. No attendance is needed on this day.')}
  else if(a==='ah'){const n=$('#hn').value.trim(),f=$('#hf').value,t=$('#ht').value||f;if(!n||!f||t<f)return alert('Enter a name and a valid date (the end date cannot be before the start date).');S.holidays.push({id:'h'+S.nid++,from:f,to:t,name:n});for(const k of Object.keys(S.records)){const r=S.records[k];if(r.auto&&r.date>=f&&r.date<=t)delete S.records[k]}await save();render()}
  else if(a==='dh'){if(confirm('Delete this holiday?')){S.holidays=S.holidays.filter(h=>h.id!==d.h);await save();render()}}
+ else if(a==='rau'){const n=recs(r=>r.auto).length;if(!n)return alert('There are no auto-marked entries.');if(!confirm('Remove '+n+' auto-marked Absent entries? Your own entries are kept. A restore point is saved first.'))return;await kv('prev',S);for(const k of Object.keys(S.records))if(S.records[k].auto)delete S.records[k];S.set.autoFrom=ymd(new Date());await save();render()}
+ else if(a==='md'){if(confirm('Mark all unmarked classes on '+d.d+' as '+LBL[d.x]+'?'))markDay(d.d,d.x)}
+ else if(a==='fix'){if(!S.set.fix){if(!confirm('Start fix mode? The 24-hour lock and auto-absent are paused so you can enter previous attendance.'))return;S.set.fix=true}else{if(!confirm('Finish fixing? The 24-hour lock and auto-absent start again. Entries older than 24 hours become read-only.'))return;S.set.fix=false;S.set.autoFrom=ymd(new Date())}await save();render()}
  else if(a==='ed'){edId=d.k;render()}
  else if(a==='lock')alert(DL)
  else if(a==='rpt'){rp=d.p;ro=0;render()}
